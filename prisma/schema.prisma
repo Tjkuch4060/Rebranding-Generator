@@ -1,0 +1,162 @@
+generator client {
+    provider = "prisma-client-js"
+    binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
+    output = "/home/ubuntu/ebook_rebranding_generator/app/node_modules/.prisma/client"
+}
+
+datasource db {
+    provider = "postgresql"
+    url      = env("DATABASE_URL")
+}
+
+model User {
+  id       String @id @default(cuid())
+  email    String @unique
+  name     String?
+  image    String?
+  accounts Account[]
+  sessions Session[]
+  projects Project[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Basic project info
+  title       String
+  description String?
+  status      String   @default("draft") // draft, in_progress, completed
+  
+  // PLR content details
+  plrTitle          String?
+  plrDescription    String?
+  plrNiche          String?
+  plrFileName       String?
+  plrFileSize       Int?
+  plrContentSummary String? @db.Text
+  
+  // Target platforms
+  targetPlatforms   String[] // ["amazon_kdp", "etsy"]
+  
+  // Brand identity
+  authorName        String?
+  brandName         String?
+  targetAudience    String?
+  brandStyle        String?
+  
+  // Generated content
+  generatedContent  Json?    // Stores all generated content
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  contentAnalysis ContentAnalysis?
+  generatedTitles GeneratedTitle[]
+  exportedFiles   ExportedFile[]
+}
+
+model ContentAnalysis {
+  id        String  @id @default(cuid())
+  projectId String  @unique
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  // Analysis results
+  qualityScore      Int? // 1-100
+  readabilityScore  Int? // 1-100
+  uniquenessScore   Int? // 1-100
+  
+  // Recommendations
+  modifications     String[] // List of suggested modifications
+  strengths         String[] // Content strengths
+  weaknesses        String[] // Areas for improvement
+  
+  // Platform-specific needs
+  kdpOptimizations  String[]
+  etsyOptimizations String[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model GeneratedTitle {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  platform  String  // "amazon_kdp" or "etsy"
+  title     String
+  subtitle  String?
+  keywords  String[] // Associated keywords
+  score     Int?     // Relevance/quality score
+  
+  createdAt DateTime @default(now())
+}
+
+model Template {
+  id          String @id @default(cuid())
+  name        String
+  category    String // "amazon_kdp", "etsy", "marketing", "compliance"
+  type        String // "title", "description", "tags", "marketing_copy"
+  
+  template    String @db.Text // Template content with placeholders
+  variables   String[] // List of variables used in template
+  description String?
+  
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ExportedFile {
+  id        String  @id @default(cuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  fileName  String
+  fileType  String  // "pdf", "docx", "json"
+  filePath  String
+  fileSize  Int?
+  
+  createdAt DateTime @default(now())
+}
