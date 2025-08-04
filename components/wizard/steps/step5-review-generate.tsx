@@ -15,6 +15,10 @@ import {
 } from "lucide-react"
 import { WizardFormData } from "@/lib/types"
 import { exportContent } from "@/lib/export-utils"
+import { CoverGenerator } from "../cover-generator"
+import { GoogleDocsUploader } from "../google-docs-uploader"
+import ContentAnalytics from '@/components/analytics/ContentAnalytics'
+import ContentHistory from '@/components/content/ContentHistory'
 
 interface Step5ReviewGenerateProps {
   formData: WizardFormData
@@ -44,6 +48,8 @@ export function Step5ReviewGenerate({ formData, updateFormData }: Step5ReviewGen
     }, 150)
 
     try {
+      console.log('Starting content generation with formData:', formData)
+      
       const response = await fetch('/api/generate-content', {
         method: 'POST',
         headers: {
@@ -52,9 +58,16 @@ export function Step5ReviewGenerate({ formData, updateFormData }: Step5ReviewGen
         body: JSON.stringify(formData),
       })
 
+      console.log('API response status:', response.status)
+      
+      if (!response.ok) {
+        throw new Error(`API request failed with status ${response.status}`)
+      }
+
       const reader = response.body?.getReader()
       const decoder = new TextDecoder()
       let partialRead = ''
+      let buffer = ''
 
       if (reader) {
         while (true) {
@@ -67,17 +80,24 @@ export function Step5ReviewGenerate({ formData, updateFormData }: Step5ReviewGen
 
           for (const line of lines) {
             if (line.startsWith('data: ')) {
-              const data = line.slice(6)
+              const data = line.slice(6).trim()
+              console.log('Received data:', data)
+              
               if (data === '[DONE]') {
+                console.log('Stream completed')
                 clearInterval(progressInterval)
                 setGenerationProgress(100)
                 setIsGenerating(false)
                 setIsGenerated(true)
                 return
               }
+              
               try {
                 const parsed = JSON.parse(data)
-                if (parsed.status === 'completed') {
+                console.log('Parsed data:', parsed)
+                
+                if (parsed.status === 'completed' && parsed.result) {
+                  console.log('Content generation completed:', parsed.result)
                   updateFormData({ generatedContent: parsed.result })
                   clearInterval(progressInterval)
                   setGenerationProgress(100)
@@ -85,17 +105,29 @@ export function Step5ReviewGenerate({ formData, updateFormData }: Step5ReviewGen
                   setIsGenerated(true)
                   return
                 }
-              } catch (e) {
-                // Skip invalid JSON
+                
+                if (parsed.status === 'error') {
+                  throw new Error(parsed.message || 'Content generation failed')
+                }
+              } catch (parseError) {
+                console.log('JSON parse error (this is normal for streaming):', parseError)
+                // Continue processing - this is normal for streaming responses
               }
             }
           }
         }
       }
+      
+      // If we get here, something went wrong
+      throw new Error('Stream ended without completion')
+      
     } catch (error) {
       console.error('Generation error:', error)
       clearInterval(progressInterval)
       setIsGenerating(false)
+      
+      // Show error message and suggest using mock content
+      alert(`Content generation failed: ${error.message}\n\nPlease try using the "Generate Mock Content" button instead, or check your internet connection and API configuration.`)
     }
   }
 
@@ -635,6 +667,25 @@ export function Step5ReviewGenerate({ formData, updateFormData }: Step5ReviewGen
               </div>
             </CardContent>
           </Card>
+
+          {/* Content Analytics Section */}
+          <ContentAnalytics 
+            content={
+              formData.generatedContent && formData.targetPlatforms?.[0] && formData.generatedContent[formData.targetPlatforms[0]]
+                ? Object.values(formData.generatedContent[formData.targetPlatforms[0]]).join('\n\n')
+                : ''
+            } 
+            platform={formData.targetPlatforms?.[0]} 
+          />
+
+          {/* Content History Section */}
+          <ContentHistory currentContent={formData.generatedContent} currentPlatform={formData.targetPlatforms?.[0]} />
+
+          {/* Google Docs Upload Section */}
+          <GoogleDocsUploader formData={formData} />
+
+          {/* Cover Generation Section */}
+          <CoverGenerator formData={formData} />
         </div>
       )}
 

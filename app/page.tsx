@@ -25,6 +25,9 @@ export default function HomePage() {
               <Link href="#how-it-works" className="text-gray-600 hover:text-blue-600 transition-colors">
                 How It Works
               </Link>
+              <Link href="/dashboard" className="text-gray-600 hover:text-blue-600 transition-colors">
+                Dashboard
+              </Link>
               <Button asChild className="bg-blue-600 hover:bg-blue-700">
                 <Link href="/wizard">Start Project</Link>
               </Button>
